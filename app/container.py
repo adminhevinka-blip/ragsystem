@@ -176,6 +176,7 @@ def _build_knowledge_base(
             answer_format=settings.answer_format,
             citation_style=settings.citation_style,
             answer_credit=settings.answer_credit,
+            background=settings.background_text(),
             memory=ConversationMemory(
                 chats,
                 tokenizer,

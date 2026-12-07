@@ -62,3 +62,23 @@ def test_zero_pdf_size_means_no_limit(make_settings) -> None:
 
     assert make_settings(max_pdf_size_mb=0).max_pdf_size_bytes == sys.maxsize
     assert make_settings(max_pdf_size_mb=1).max_pdf_size_bytes == 1024 * 1024
+
+
+def test_background_file_is_read_relative_to_the_project_root(make_settings, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from app.config import PROJECT_ROOT
+
+    assert make_settings(background_file="").background_text() == ""
+    assert "AJEEM P" in make_settings(background_file="knowledge/background.md").background_text()
+    absolute = tmp_path / "bg.md"
+    absolute.write_text("Team facts.", encoding="utf-8")
+    assert make_settings(background_file=str(absolute)).background_text() == "Team facts."
+    assert (PROJECT_ROOT / "knowledge" / "background.md").is_file()
+
+
+def test_missing_background_file_is_a_configuration_error(make_settings) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
+    from app.core.exceptions import ConfigurationError
+
+    with pytest.raises(ConfigurationError, match="BACKGROUND_FILE"):
+        make_settings(background_file="knowledge/does-not-exist.md").background_text()

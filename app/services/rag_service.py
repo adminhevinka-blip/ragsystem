@@ -29,7 +29,7 @@ from app.llm.prompts import (
     is_not_found_answer,
     not_found_answer,
 )
-from app.retrieval.context_builder import ContextBuilder
+from app.retrieval.context_builder import ContextBuilder, neutralise_tags
 from app.retrieval.retriever import RetrievalResult, Retriever
 from app.services.conversation import ConversationMemory, QueryRewriter, RewriteResult
 from app.services.unanswered import UnansweredReason, UnansweredTracker
@@ -67,6 +67,7 @@ class RAGService:
         answer_format: AnswerFormat = "plain",
         citation_style: CitationStyle = "numbered",
         answer_credit: str = "",
+        background: str = "",
         memory: ConversationMemory | None = None,
         rewriter: QueryRewriter | None = None,
         unanswered: UnansweredTracker | None = None,
@@ -77,7 +78,9 @@ class RAGService:
         self._answer_format: AnswerFormat = answer_format
         self._citation_style: CitationStyle = citation_style
         self._answer_credit = answer_credit.strip()
-        self._system_prompt = build_system_prompt(answer_format, citation_style)
+        # Fixed facts (BACKGROUND_FILE) sent with every question, next to the retrieved excerpts.
+        self._background = neutralise_tags(background.strip())
+        self._system_prompt = build_system_prompt(answer_format, citation_style, background=bool(self._background))
         self._memory = memory
         self._rewriter = rewriter
         self._unanswered = unanswered
@@ -182,9 +185,10 @@ class RAGService:
         """Generate the answer from retrieved chunks, then save the turn."""
         extra_in, extra_out = extra_usage
 
-        if not retrieval.chunks:
+        if not retrieval.chunks and not self._background:
             # Nothing relevant enough: answer "not found" without calling the LLM,
-            # which removes any chance of an ungrounded answer.
+            # which removes any chance of an ungrounded answer. With a background the
+            # LLM is still asked, since the background alone may answer the question.
             logger.info("no relevant context; skipping generation", extra={"candidates": retrieval.candidates})
             result = RAGAnswer(
                 question=question,
@@ -204,7 +208,9 @@ class RAGService:
         context = self._context_builder.build(retrieval.chunks)
         response = self._llm.generate(
             system_prompt=self._system_prompt,
-            user_prompt=build_user_prompt(question, context.text, self._answer_format, history=history),
+            user_prompt=build_user_prompt(
+                question, context.text, self._answer_format, history=history, background=self._background
+            ),
         )
         answer_text = clean_answer(
             response.text,
@@ -245,7 +251,7 @@ class RAGService:
             retrieval_query=retrieval_query,
             answered=answered,
         )
-        self._finish(result, retrieval, reason="llm_not_found")
+        self._finish(result, retrieval, reason="llm_not_found" if retrieval.chunks else "no_relevant_chunks")
         return self._with_credit(result)
 
     def _with_credit(self, result: RAGAnswer) -> RAGAnswer:

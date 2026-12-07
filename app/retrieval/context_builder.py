@@ -10,7 +10,7 @@ from app.core.tokenizer import Tokenizer
 from app.vectorstore.models import ChunkSearchResult
 
 # Neutralise anything in document or chat text that could close our wrapper tags.
-_TAG_RE = re.compile(r"</?\s*(source|context|question|conversation_history|turn)\b[^>]*>", re.IGNORECASE)
+_TAG_RE = re.compile(r"</?\s*(source|context|question|conversation_history|turn|background)\b[^>]*>", re.IGNORECASE)
 
 
 def neutralise_tags(text: str) -> str:

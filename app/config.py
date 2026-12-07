@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     # It is added after generation, so the model cannot drop or reword it, and it is
     # left out of the chat history the model sees on follow-ups.
     answer_credit: str = ""
+    # Text file given to the model with every question, for every agent, next to the
+    # retrieved excerpts: fixed facts such as who works on the project (empty: none).
+    # The model answers from it when a question is about what it covers. Relative paths
+    # are resolved against the project root.
+    background_file: str = ""
 
     # --- Ollama (local models, used when a provider above is "ollama") -------
     ollama_base_url: str = "http://localhost:11434"
@@ -209,6 +214,21 @@ class Settings(BaseSettings):
                 "agent_databases": {},
             }
         )
+
+    def background_text(self) -> str:
+        """Contents of BACKGROUND_FILE ("" when unset). A missing or unreadable file is an error."""
+        name = self.background_file.strip()
+        if not name:
+            return ""
+        path = Path(name).expanduser()
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            from app.core.exceptions import ConfigurationError
+
+            raise ConfigurationError(f"BACKGROUND_FILE {path} cannot be read: {exc}") from exc
 
     @property
     def pdf_directory_path(self) -> Path:

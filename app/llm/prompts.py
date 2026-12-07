@@ -141,25 +141,64 @@ and C".
 widely known acronyms as they are, and keep technical terms accurate."""
 
 
-def build_system_prompt(answer_format: AnswerFormat = "plain", citation_style: CitationStyle = "numbered") -> str:
-    if answer_format == "spoken":
-        return _SPOKEN_PROMPT
-    return _written_prompt(answer_format, citation_style)
+# --------------------------------------------------------------------------
+# Background (BACKGROUND_FILE): fixed facts sent with every question
+# --------------------------------------------------------------------------
+
+_BACKGROUND_RULES: dict[str, str] = {
+    "written": (
+        "- A <background> block holds fixed information about the project and its people, provided by "
+        "the organisation. It is a source of facts just like <context>: answer from it when the question "
+        "is about what it covers, for example who someone is or what their role is, and don't bring it "
+        "into answers about other topics. Facts taken only from <background> get no citation. Reply that "
+        "the information was not found only when neither <context> nor <background> contains it."
+    ),
+    "spoken": (
+        "- A <background> block holds fixed information about the project and its people, provided by "
+        "the organisation. It is a source of facts just like the excerpts: use it when the question is "
+        "about what it covers, for example who someone is or what they do in the project, and don't "
+        "bring it into answers about other topics. Say you don't have the information only when neither "
+        "the excerpts nor the background contain it."
+    ),
+}
+
+
+def build_system_prompt(
+    answer_format: AnswerFormat = "plain", citation_style: CitationStyle = "numbered", *, background: bool = False
+) -> str:
+    """The system prompt; ``background`` adds the rule for a <background> block in the user prompt."""
+    prompt = _SPOKEN_PROMPT if answer_format == "spoken" else _written_prompt(answer_format, citation_style)
+    if background:
+        rule = _BACKGROUND_RULES["spoken" if answer_format == "spoken" else "written"]
+        prompt = prompt.replace(_HISTORY_RULE, f"{_HISTORY_RULE}\n{rule}", 1)
+    return prompt
 
 
 SYSTEM_PROMPT = build_system_prompt()
 
 
 def build_user_prompt(
-    question: str, context: str, answer_format: AnswerFormat = "plain", *, history: str = ""
+    question: str,
+    context: str,
+    answer_format: AnswerFormat = "plain",
+    *,
+    history: str = "",
+    background: str = "",
 ) -> str:
-    """Context and question, preceded by earlier turns of the conversation when there are any."""
+    """Background, context and question, preceded by earlier turns of the conversation when there are any.
+
+    ``background`` must already be escaped (see ``neutralise_tags``); the system prompt
+    needs ``background=True`` to explain the block.
+    """
+    sources = "the background and context above" if background else "the context above"
     closing = (
-        "Reply to the question as natural speech, using only the facts in the context above."
+        f"Reply to the question as natural speech, using only the facts in {sources}."
         if answer_format == "spoken"
-        else "Answer the question using only the context above, with citations."
+        else f"Answer the question using only {sources}, with citations."
     )
     prompt = f"<context>\n{context}\n</context>\n\n<question>\n{question}\n</question>\n\n{closing}"
+    if background:
+        prompt = f"<background>\n{background}\n</background>\n\n{prompt}"
     if history:
         prompt = f"<conversation_history>\n{history}\n</conversation_history>\n\n{prompt}"
     return prompt
