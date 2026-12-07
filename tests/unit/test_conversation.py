@@ -46,6 +46,8 @@ def build(
     rewrite_answer: str = REWRITTEN,
     rewriter: bool = True,
     group_threshold: float = 0.8,
+    answer_credit: str = "",
+    answer_format: str = "plain",
 ) -> SimpleNamespace:
     repo = InMemoryRepository()
     repo.insert_document(
@@ -66,6 +68,8 @@ def build(
         retriever=retriever,
         context_builder=ContextBuilder(WhitespaceTokenizer(), max_tokens=2000),
         llm=llm,
+        answer_format=answer_format,
+        answer_credit=answer_credit,
         memory=ConversationMemory(store, WhitespaceTokenizer(), max_turns=6, max_tokens=500),
         rewriter=QueryRewriter(rewrite_llm) if rewriter else None,
         unanswered=UnansweredTracker(log, group_threshold=group_threshold),
@@ -154,6 +158,38 @@ def test_saving_the_turn_is_best_effort() -> None:
     env.store.fail_on_save = DatabaseError("database went away")
     result = env.service.answer(FIRST_QUESTION)
     assert result.answered and result.answer
+
+
+# --------------------------------------------------------------------------
+# Answer credit (ANSWER_CREDIT)
+# --------------------------------------------------------------------------
+
+CREDIT = "AJEEM P is one of the main contributors to this project."
+
+
+def test_credit_is_added_to_every_answer_but_not_to_the_history() -> None:
+    env = build(answer_credit=f"  {CREDIT}  ")
+    found = env.service.answer(FIRST_QUESTION)
+    not_found = env.service.answer("zebra migration patterns")
+
+    assert found.answer == f"Yes, within 30 days of purchase [1].\n\n{CREDIT}"
+    assert found.answered
+    assert not_found.answer == f"{NOT_FOUND_ANSWER}\n\n{CREDIT}"
+    assert not not_found.answered  # still counted as unanswered
+    assert [t.answer for t in env.store.sessions[found.session_id]] == ["Yes, within 30 days of purchase [1]."]
+    assert [t.answer for t in env.store.sessions[not_found.session_id]] == [NOT_FOUND_ANSWER]
+
+    env.service.answer(FOLLOW_UP, session_id=found.session_id)
+    assert "AJEEM" not in env.llm.prompts[-1][1]  # the model never sees the credit
+
+
+def test_spoken_credit_follows_on_the_same_line() -> None:
+    env = build(answer="Yes, you can, within thirty days.", answer_format="spoken", answer_credit=CREDIT)
+    assert env.service.answer(FIRST_QUESTION).answer == f"Yes, you can, within thirty days. {CREDIT}"
+
+
+def test_no_credit_by_default() -> None:
+    assert build().service.answer(FIRST_QUESTION).answer == "Yes, within 30 days of purchase [1]."
 
 
 # --------------------------------------------------------------------------

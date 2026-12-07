@@ -66,6 +66,7 @@ class RAGService:
         llm: LLMProvider,
         answer_format: AnswerFormat = "plain",
         citation_style: CitationStyle = "numbered",
+        answer_credit: str = "",
         memory: ConversationMemory | None = None,
         rewriter: QueryRewriter | None = None,
         unanswered: UnansweredTracker | None = None,
@@ -75,6 +76,7 @@ class RAGService:
         self._llm = llm
         self._answer_format: AnswerFormat = answer_format
         self._citation_style: CitationStyle = citation_style
+        self._answer_credit = answer_credit.strip()
         self._system_prompt = build_system_prompt(answer_format, citation_style)
         self._memory = memory
         self._rewriter = rewriter
@@ -197,7 +199,7 @@ class RAGService:
                 answered=False,
             )
             self._finish(result, retrieval, reason="no_relevant_chunks")
-            return result
+            return self._with_credit(result)
 
         context = self._context_builder.build(retrieval.chunks)
         response = self._llm.generate(
@@ -244,7 +246,18 @@ class RAGService:
             answered=answered,
         )
         self._finish(result, retrieval, reason="llm_not_found")
-        return result
+        return self._with_credit(result)
+
+    def _with_credit(self, result: RAGAnswer) -> RAGAnswer:
+        """Add the configured credit line to the answer the caller gets.
+
+        Called after :meth:`_finish`, so the saved turn (the history the model sees
+        on follow-ups) keeps the answer without it.
+        """
+        if not self._answer_credit:
+            return result
+        separator = " " if self._answer_format == "spoken" else "\n\n"
+        return replace(result, answer=f"{result.answer.rstrip()}{separator}{self._answer_credit}")
 
     def _finish(self, result: RAGAnswer, retrieval: RetrievalResult, *, reason: UnansweredReason) -> None:
         """Save the turn and log unanswered questions. Best effort: the answer is already made."""

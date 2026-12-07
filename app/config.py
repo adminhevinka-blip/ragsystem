@@ -90,6 +90,11 @@ class Settings(BaseSettings):
     #   numbered - short [1], [2] markers matching "id" in the response's sources
     #   document - [file.pdf, p. 12] written out in the text
     citation_style: Literal["numbered", "document"] = "numbered"
+    # Added word for word to the end of every answer, found or not, for every agent
+    # (empty: nothing), e.g. "AJEEM P is one of the main contributors to this project."
+    # It is added after generation, so the model cannot drop or reword it, and it is
+    # left out of the chat history the model sees on follow-ups.
+    answer_credit: str = ""
 
     # --- Ollama (local models, used when a provider above is "ollama") -------
     ollama_base_url: str = "http://localhost:11434"

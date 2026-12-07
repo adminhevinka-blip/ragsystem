@@ -626,6 +626,7 @@ All values come from environment variables or `.env` (environment wins). Empty v
 | `ANTHROPIC_EFFORT` | unset (`medium` in `.env.example`) | `low` \| `medium` \| `high` \| `xhigh` \| `max` |
 | `ANSWER_FORMAT` | `plain` | `plain`: no Markdown, safe to show users as is; `markdown`: headings and bullets; `spoken`: natural speech for text-to-speech, with no citations, headings, lists or symbols |
 | `CITATION_STYLE` | `numbered` | `numbered`: `[1]` markers matching `sources[].id`; `document`: `[file.pdf, p. 12]` in the text |
+| `ANSWER_CREDIT` | *(empty)* | Added word for word to the end of every answer (found or not, every agent), after a blank line, or a space with `ANSWER_FORMAT=spoken`. Added after generation, so the model can't drop or reword it, and left out of the chat history the model sees. Empty: nothing |
 | `ANTHROPIC_REFUSAL_FALLBACK` | `true` | on a safety-classifier decline, the API retries on Anthropic's recommended fallback model |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | 800 / 150 | tokens (cl100k_base); overlap must be smaller than size |
 | `TOP_K` | 5 | default chunks per query |
